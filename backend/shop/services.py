@@ -3,7 +3,7 @@ from collections.abc import Mapping
 from django.db import transaction
 from django.db.models import F
 
-from .models import Order, OrderLine, Product
+from .models import Order, OrderLine, Product, ReservationRelease
 
 
 class StockUnavailable(Exception):
@@ -32,3 +32,15 @@ def reserve_order(quantities: Mapping[str, int]) -> Order:
     order.subtotal_minor = subtotal
     order.save(update_fields=['subtotal_minor'])
     return order
+
+
+@transaction.atomic
+def release_reservation(order_id: int) -> bool:
+    """Restore an existing unpaid reservation once. This is not a public endpoint."""
+    order = Order.objects.select_for_update().get(pk=order_id)
+    _, first = ReservationRelease.objects.get_or_create(order=order)
+    if not first:
+        return False
+    for line in order.lines.select_related('product').order_by('product__sku'):
+        Product.objects.filter(pk=line.product_id).update(stock=F('stock') + line.quantity)
+    return True
