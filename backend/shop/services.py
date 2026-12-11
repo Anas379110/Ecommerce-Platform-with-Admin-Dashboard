@@ -1,0 +1,34 @@
+from collections.abc import Mapping
+
+from django.db import transaction
+from django.db.models import F
+
+from .models import Order, OrderLine, Product
+
+
+class StockUnavailable(Exception):
+    pass
+
+
+@transaction.atomic
+def reserve_order(quantities: Mapping[str, int]) -> Order:
+    """Create an unpaid order and reserve stock; never accept prices from the client."""
+    if not quantities or len(quantities) > 50 or any(
+        not isinstance(sku, str) or not sku or len(sku) > 48
+        or type(qty) is not int or not 1 <= qty <= 99
+        for sku, qty in quantities.items()
+    ):
+        raise ValueError('Invalid order quantities')
+    order = Order.objects.create()
+    subtotal = 0
+    for sku, quantity in sorted(quantities.items()):
+        affected = Product.objects.filter(sku=sku, stock__gte=quantity).update(stock=F('stock') - quantity)
+        if affected != 1:
+            raise StockUnavailable(sku)
+        product = Product.objects.get(sku=sku)
+        OrderLine.objects.create(order=order, product=product, quantity=quantity,
+                                 unit_price_minor=product.unit_price_minor)
+        subtotal += quantity * product.unit_price_minor
+    order.subtotal_minor = subtotal
+    order.save(update_fields=['subtotal_minor'])
+    return order
