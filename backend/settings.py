@@ -5,3 +5,12 @@ INSTALLED_APPS = ['backend.shop']
 DATABASES = {'default': {'ENGINE': 'django.db.backends.sqlite3', 'NAME': ':memory:'}}
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 USE_TZ = True
+
+if os.environ.get('SHOP_TEST_POSTGRES_SOCKET'):
+    DATABASES['default'] = {
+        'ENGINE': 'django.db.backends.postgresql',
+        'HOST': os.environ['SHOP_TEST_POSTGRES_SOCKET'],
+        'PORT': os.environ.get('SHOP_TEST_POSTGRES_PORT', '55476'),
+        'NAME': 'postgres',
+        'TEST': {'NAME': 'test_commerce_foundation'},
+    }
