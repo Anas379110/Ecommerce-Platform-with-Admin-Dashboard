@@ -1,4 +1,9 @@
-from django.test import TestCase
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+from unittest import skipUnless
+
+from django.db import connection, connections
+from django.test import TestCase, TransactionTestCase
 from .models import Order, Product
 from .services import StockUnavailable, reserve_order
 
@@ -33,3 +38,27 @@ class ReserveOrderTests(TestCase):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 reserve_order(value)
         self.assertFalse(Order.objects.exists())
+
+
+@skipUnless(connection.vendor == 'postgresql', 'requires isolated PostgreSQL')
+class PostgreSQLReservationTests(TransactionTestCase):
+    def test_two_concurrent_orders_do_not_oversell_last_unit(self):
+        product = Product.objects.create(sku='LAST', stock=1, unit_price_minor=499)
+        barrier = Barrier(2)
+
+        def try_reserve():
+            try:
+                barrier.wait(timeout=5)
+                reserve_order({'LAST': 1})
+                return 'reserved'
+            except StockUnavailable:
+                return 'unavailable'
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            attempts = [executor.submit(try_reserve) for _ in range(2)]
+            self.assertCountEqual([job.result(timeout=10) for job in attempts], ['reserved', 'unavailable'])
+        product.refresh_from_db()
+        self.assertEqual(product.stock, 0)
+        self.assertEqual(Order.objects.get().subtotal_minor, 499)
