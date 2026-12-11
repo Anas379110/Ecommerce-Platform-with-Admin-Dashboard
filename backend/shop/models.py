@@ -23,3 +23,8 @@ class OrderLine(models.Model):
             models.UniqueConstraint(fields=['order', 'product'], name='unique_product_per_order'),
             models.CheckConstraint(condition=models.Q(quantity__gt=0), name='line_quantity_positive'),
         ]
+
+
+class ReservationRelease(models.Model):
+    order = models.OneToOneField(Order, on_delete=models.PROTECT, primary_key=True)
+    released_at = models.DateTimeField(auto_now_add=True)
