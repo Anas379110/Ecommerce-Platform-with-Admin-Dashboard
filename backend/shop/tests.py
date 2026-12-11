@@ -5,7 +5,7 @@ from unittest import skipUnless
 from django.db import connection, connections
 from django.test import TestCase, TransactionTestCase
 from .models import Order, Product
-from .services import StockUnavailable, reserve_order
+from .services import StockUnavailable, release_reservation, reserve_order
 
 
 class ReserveOrderTests(TestCase):
@@ -62,3 +62,41 @@ class PostgreSQLReservationTests(TransactionTestCase):
         product.refresh_from_db()
         self.assertEqual(product.stock, 0)
         self.assertEqual(Order.objects.get().subtotal_minor, 499)
+
+
+    def test_concurrent_release_retries_restore_stock_once(self):
+        product = Product.objects.create(sku='RETURN', stock=3, unit_price_minor=999)
+        order = reserve_order({'RETURN': 2})
+        barrier = Barrier(2)
+
+        def try_release():
+            try:
+                barrier.wait(timeout=5)
+                return release_reservation(order.pk)
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            attempts = [executor.submit(try_release) for _ in range(2)]
+            self.assertCountEqual([job.result(timeout=10) for job in attempts], [True, False])
+        product.refresh_from_db()
+        self.assertEqual(product.stock, 3)
+        self.assertEqual(order.lines.count(), 1)
+
+
+class ReleaseReservationTests(TestCase):
+    def test_releasing_twice_restores_inventory_only_once(self):
+        item = Product.objects.create(sku='RESTOCK', stock=3, unit_price_minor=200)
+        order = reserve_order({'RESTOCK': 2})
+        self.assertTrue(release_reservation(order.pk))
+        self.assertFalse(release_reservation(order.pk))
+        item.refresh_from_db()
+        self.assertEqual(item.stock, 3)
+        self.assertEqual(order.lines.count(), 1)
+
+    def test_missing_order_does_not_change_inventory(self):
+        item = Product.objects.create(sku='RESTOCK', stock=3, unit_price_minor=200)
+        with self.assertRaises(Order.DoesNotExist):
+            release_reservation(999)
+        item.refresh_from_db()
+        self.assertEqual(item.stock, 3)
