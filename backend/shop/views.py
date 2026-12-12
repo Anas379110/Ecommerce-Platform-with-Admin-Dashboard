@@ -104,7 +104,8 @@ def order_detail(request, order_id: int):
 
 @require_GET
 def catalog_page(request):
-    return render(request, 'shop/catalog.html', {'products': Product.objects.order_by('sku')})
+    context = {'products': Product.objects.order_by('sku'), **_i18n(request)}
+    return render(request, 'shop/catalog.html', context)
 
 
 @require_POST
@@ -127,6 +128,7 @@ def place_order_page(request):
         return render(request, 'shop/catalog.html', {
             'products': Product.objects.order_by('sku'),
             'error': 'order_failed',
+            **_i18n(request),
         }, status=409)
     return redirect('order-page', order_id=order.pk)
 
@@ -139,12 +141,12 @@ def order_page(request, order_id: int):
         return JsonResponse({'detail': 'authentication required'}, status=403)
     except Order.DoesNotExist:
         return JsonResponse({'detail': 'not found'}, status=404)
-    return render(request, 'shop/order.html', {'order': order})
+    return render(request, 'shop/order.html', {'order': order, **_i18n(request)})
 
 
 @require_GET
 def login_page(request):
-    return render(request, 'shop/login.html')
+    return render(request, 'shop/login.html', _i18n(request))
 
 
 @require_POST
@@ -153,14 +155,14 @@ def login_submit(request):
     password = request.POST.get('password', '')
     user = authenticate(request, username=username, password=password)
     if user is None:
-        return render(request, 'shop/login.html', {'error': True}, status=403)
+        return render(request, 'shop/login.html', {'error': True, **_i18n(request)}, status=403)
     login(request, user)
     return redirect('catalog-page')
 
 
 @require_GET
 def register_page(request):
-    return render(request, 'shop/register.html')
+    return render(request, 'shop/register.html', _i18n(request))
 
 
 @require_POST
@@ -169,9 +171,9 @@ def register_submit(request):
     password = request.POST.get('password', '')
     users = get_user_model()
     if not 1 <= len(username) <= 30 or len(password) < 8 or password == username:
-        return render(request, 'shop/register.html', {'error': 'weak'}, status=400)
+        return render(request, 'shop/register.html', {'error': 'weak', **_i18n(request)}, status=400)
     if users.objects.filter(username=username).exists():
-        return render(request, 'shop/register.html', {'error': 'taken'}, status=409)
+        return render(request, 'shop/register.html', {'error': 'taken', **_i18n(request)}, status=409)
     login(request, users.objects.create_user(username=username, password=password))
     return redirect('catalog-page')
 
@@ -180,3 +182,35 @@ def register_submit(request):
 def logout_submit(request):
     logout(request)
     return redirect('catalog-page')
+
+STRINGS = {
+    'en': {
+        'catalog': 'Catalog', 'place_order': 'Place order', 'in_stock': 'in stock',
+        'out_of_stock': 'out of stock', 'minor_units': 'minor units',
+        'order_failed': 'Order could not be placed. Check availability.',
+        'log_in': 'Log in', 'log_out': 'Log out', 'register': 'Register',
+        'username': 'Username', 'password': 'Password',
+        'have_account': 'Have an account?', 'no_account': 'No account?',
+        'invalid_login': 'Invalid username or password.',
+        'username_taken': 'That username is taken.',
+        'weak_password': 'Password must be 8+ characters and differ from the username.',
+        'order': 'Order', 'status': 'Status', 'subtotal': 'Subtotal',
+    },
+    'ar': {
+        'catalog': 'الكتالوج', 'place_order': 'أرسل الطلب', 'in_stock': 'متوفر',
+        'out_of_stock': 'غير متوفر', 'minor_units': 'وحدة سعرية',
+        'order_failed': 'تعذر تنفيذ الطلب. تحقق من التوفر.',
+        'log_in': 'تسجيل الدخول', 'log_out': 'تسجيل الخروج', 'register': 'إنشاء حساب',
+        'username': 'اسم المستخدم', 'password': 'كلمة المرور',
+        'have_account': 'لديك حساب؟', 'no_account': 'لا تملك حساباً؟',
+        'invalid_login': 'اسم المستخدم أو كلمة المرور غير صحيحة.',
+        'username_taken': 'اسم المستخدم هذا محجوز.',
+        'weak_password': 'كلمة المرور يجب أن تكون 8 أحرف فأكثر وتختلف عن اسم المستخدم.',
+        'order': 'الطلب', 'status': 'الحالة', 'subtotal': 'المجموع الفرعي',
+    },
+}
+
+
+def _i18n(request):
+    lang = 'ar' if request.GET.get('lang') == 'ar' else 'en'
+    return {'t': STRINGS[lang], 'lang': lang, 'dir': 'rtl' if lang == 'ar' else 'ltr'}
