@@ -1,10 +1,16 @@
 from django.urls import path
 
-from .shop.views import (catalog_page, csrf_token, login_view, logout_view, order_detail,
-                         order_page, place_order, place_order_page, product_list, register)
+from .shop.views import (catalog_page, csrf_token, login_page, login_submit, login_view,
+                         logout_submit, logout_view, order_detail, order_page, place_order,
+                         place_order_page, product_list, register, register_page, register_submit)
 
 urlpatterns = [
     path('', catalog_page, name='catalog-page'),
+    path('accounts/login', login_page, name='login-page'),
+    path('accounts/login/submit', login_submit, name='login-submit'),
+    path('accounts/register', register_page, name='register-page'),
+    path('accounts/register/submit', register_submit, name='register-submit'),
+    path('accounts/logout', logout_submit, name='logout-submit'),
     path('orders', place_order_page, name='place-order-page'),
     path('orders/<int:order_id>', order_page, name='order-page'),
     path('api/products', product_list, name='product-list'),
