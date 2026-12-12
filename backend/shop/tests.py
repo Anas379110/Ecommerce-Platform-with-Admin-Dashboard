@@ -374,3 +374,42 @@ class AuthEndpointTests(TestCase):
         response = self.client.post('/api/auth/register', {'username': 'nc', 'password': 'nocookiepw1'},
                                     content_type='application/json')
         self.assertEqual(response.status_code, 403)
+
+
+class StorefrontPageTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        from django.test import Client
+
+        self.user = get_user_model().objects.create_user(username='page-buyer', password='pagepw123')
+        Product.objects.create(sku='PAGE1', stock=2, unit_price_minor=640)
+        self.client = Client(enforce_csrf_checks=True)
+
+    def _csrf(self):
+        return self.client.get('/api/auth/csrf').cookies['csrftoken'].value
+
+    def test_catalog_page_lists_products(self):
+        response = self.client.get('/')
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'PAGE1')
+
+    def test_anonymous_form_post_rejected(self):
+        response = self.client.post('/orders', {'qty_PAGE1': 1})
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(Order.objects.exists())
+
+    def test_authenticated_form_post_creates_order_and_redirects(self):
+        self.client.force_login(self.user)
+        response = self.client.post('/orders', {'qty_PAGE1': 2, 'csrfmiddlewaretoken': self._csrf()})
+        self.assertEqual(response.status_code, 302)
+        order = Order.objects.get()
+        self.assertEqual(order.customer_id, self.user.pk)
+        self.assertEqual(Product.objects.get(sku='PAGE1').stock, 0)
+        detail = self.client.get(f'/orders/{order.pk}')
+        self.assertContains(detail, 'unpaid')
+
+    def test_form_oversell_shows_error_and_keeps_stock(self):
+        self.client.force_login(self.user)
+        response = self.client.post('/orders', {'qty_PAGE1': 9, 'csrfmiddlewaretoken': self._csrf()})
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(Product.objects.get(sku='PAGE1').stock, 2)
