@@ -3,6 +3,7 @@ import os
 SECRET_KEY = os.environ['DJANGO_SECRET_KEY']
 INSTALLED_APPS = ['django.contrib.auth', 'django.contrib.contenttypes', 'backend.shop']
 DATABASES = {'default': {'ENGINE': 'django.db.backends.sqlite3', 'NAME': ':memory:'}}
+ROOT_URLCONF = 'backend.urls'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 USE_TZ = True
 
