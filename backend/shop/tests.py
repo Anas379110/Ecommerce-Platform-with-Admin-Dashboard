@@ -413,3 +413,47 @@ class StorefrontPageTests(TestCase):
         response = self.client.post('/orders', {'qty_PAGE1': 9, 'csrfmiddlewaretoken': self._csrf()})
         self.assertEqual(response.status_code, 409)
         self.assertEqual(Product.objects.get(sku='PAGE1').stock, 2)
+
+
+class AuthPageTests(TestCase):
+    def setUp(self):
+        from django.test import Client
+
+        self.client = Client(enforce_csrf_checks=True)
+
+    def _csrf(self):
+        return self.client.get('/api/auth/csrf').cookies['csrftoken'].value
+
+    def test_register_page_flow_lands_authenticated(self):
+        token = self._csrf()
+        response = self.client.post('/accounts/register/submit',
+                                    {'username': 'web-user', 'password': 'webpw1234',
+                                     'csrfmiddlewaretoken': token})
+        self.assertEqual(response.status_code, 302)
+        self.assertContains(self.client.get('/'), 'Log out web-user')
+
+    def test_login_page_rejects_bad_password_then_accepts(self):
+        from django.contrib.auth import get_user_model
+
+        get_user_model().objects.create_user(username='ret', password='rightpw12')
+        token = self._csrf()
+        response = self.client.post('/accounts/login/submit',
+                                    {'username': 'ret', 'password': 'wrongpw12',
+                                     'csrfmiddlewaretoken': token})
+        self.assertEqual(response.status_code, 403)
+        token = self._csrf()
+        response = self.client.post('/accounts/login/submit',
+                                    {'username': 'ret', 'password': 'rightpw12',
+                                     'csrfmiddlewaretoken': token})
+        self.assertEqual(response.status_code, 302)
+        self.assertContains(self.client.get('/'), 'Log out ret')
+
+    def test_logout_page_returns_to_anonymous_catalog(self):
+        from django.contrib.auth import get_user_model
+
+        user = get_user_model().objects.create_user(username='out', password='outpw1234')
+        self.client.force_login(user)
+        token = self._csrf()
+        response = self.client.post('/accounts/logout', {'csrfmiddlewaretoken': token})
+        self.assertEqual(response.status_code, 302)
+        self.assertContains(self.client.get('/'), 'Log in')
