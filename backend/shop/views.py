@@ -1,5 +1,6 @@
 import json
 
+from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.http import JsonResponse
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST
@@ -23,6 +24,49 @@ def product_list(request):
 def csrf_token(request):
     """Sets the CSRF cookie the session client sends back on writes."""
     return JsonResponse({'detail': 'ok'})
+
+
+def _credentials(request):
+    try:
+        payload = json.loads(request.body or '{}')
+    except json.JSONDecodeError:
+        return None, None
+    username = payload.get('username')
+    password = payload.get('password')
+    if type(username) is not str or type(password) is not str:
+        return None, None
+    return username, password
+
+
+@require_POST
+def register(request):
+    username, password = _credentials(request)
+    if username is None or not 1 <= len(username) <= 30:
+        return JsonResponse({'detail': 'invalid credentials'}, status=400)
+    if len(password) < 8 or password == username:
+        return JsonResponse({'detail': 'password must be 8+ characters and differ from username'}, status=400)
+    users = get_user_model()
+    if users.objects.filter(username=username).exists():
+        return JsonResponse({'detail': 'username taken'}, status=409)
+    user = users.objects.create_user(username=username, password=password)
+    login(request, user)
+    return JsonResponse({'detail': 'registered'}, status=201)
+
+
+@require_POST
+def login_view(request):
+    username, password = _credentials(request)
+    user = authenticate(request, username=username, password=password) if username else None
+    if user is None:
+        return JsonResponse({'detail': 'invalid credentials'}, status=403)
+    login(request, user)
+    return JsonResponse({'detail': 'logged in'})
+
+
+@require_POST
+def logout_view(request):
+    logout(request)
+    return JsonResponse({'detail': 'logged out'})
 
 
 @require_POST
