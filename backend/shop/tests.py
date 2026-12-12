@@ -317,3 +317,60 @@ class OrderEndpointTests(TestCase):
         response = self.client.get(f'/api/orders/{order.pk}')
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()['status'], 'unpaid')
+
+
+class AuthEndpointTests(TestCase):
+    def setUp(self):
+        from django.test import Client
+
+        Product.objects.create(sku='P1', stock=2, unit_price_minor=800)
+        self.client = Client(enforce_csrf_checks=True)
+
+    def _csrf(self):
+        return self.client.get('/api/auth/csrf').cookies['csrftoken'].value
+
+    def _post(self, url, payload, token):
+        return self.client.post(url, payload, content_type='application/json',
+                                HTTP_X_CSRFTOKEN=token)
+
+    def test_register_then_place_order_in_same_session(self):
+        token = self._csrf()
+        response = self._post('/api/auth/register', {'username': 'sam', 'password': 'topsecret1'}, token)
+        self.assertEqual(response.status_code, 201)
+        token = self._csrf()  # login rotates the CSRF token
+        response = self._post('/api/orders', {'quantities': {'P1': 1}}, token)
+        self.assertEqual(response.status_code, 201)
+
+    def test_duplicate_username_and_weak_password_rejected(self):
+        token = self._csrf()
+        self._post('/api/auth/register', {'username': 'sam', 'password': 'topsecret1'}, token)
+        token = self._csrf()  # login rotates the CSRF token
+        response = self._post('/api/auth/register', {'username': 'sam', 'password': 'anotherpw9'}, token)
+        self.assertEqual(response.status_code, 409)
+        for payload in ({'username': 'jo', 'password': 'short'},
+                        {'username': 'samepw', 'password': 'samepw'},
+                        {'username': 'x'*31, 'password': 'longenough1'},
+                        {'username': 5, 'password': 'longenough1'}):
+            with self.subTest(payload=payload):
+                self.assertEqual(self._post('/api/auth/register', payload, token).status_code, 400)
+
+    def test_login_logout_cycle(self):
+        from django.contrib.auth import get_user_model
+
+        get_user_model().objects.create_user(username='lee', password='correctpw9')
+        token = self._csrf()
+        response = self._post('/api/auth/login', {'username': 'lee', 'password': 'wrongpw99'}, token)
+        self.assertEqual(response.status_code, 403)
+        response = self._post('/api/auth/login', {'username': 'lee', 'password': 'correctpw9'}, token)
+        self.assertEqual(response.status_code, 200)
+        token = self._csrf()  # login rotates the CSRF token
+        self.assertEqual(self._post('/api/orders', {'quantities': {'P1': 1}}, token).status_code, 201)
+        token = self._csrf()
+        self.assertEqual(self._post('/api/auth/logout', {}, token).status_code, 200)
+        token = self._csrf()  # logout rotates it again
+        self.assertEqual(self._post('/api/orders', {'quantities': {'P1': 1}}, token).status_code, 403)
+
+    def test_auth_posts_still_require_csrf(self):
+        response = self.client.post('/api/auth/register', {'username': 'nc', 'password': 'nocookiepw1'},
+                                    content_type='application/json')
+        self.assertEqual(response.status_code, 403)
