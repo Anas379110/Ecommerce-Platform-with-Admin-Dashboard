@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Register</title></head>
+<body>
+<h1>Register</h1>
+{% if error == 'taken' %}<p role="alert">That username is taken.</p>{% endif %}
+{% if error == 'weak' %}<p role="alert">Password must be 8+ characters and differ from the username.</p>{% endif %}
+<form method="post" action="{% url 'register-submit' %}">
+  {% csrf_token %}
+  <label>Username <input name="username" required maxlength="30"></label><br>
+  <label>Password <input type="password" name="password" required minlength="8"></label><br>
+  <button type="submit">Register</button>
+</form>
+<p>Have an account? <a href="{% url 'login-page' %}">Log in</a></p>
+</body>
+</html>
