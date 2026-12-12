@@ -457,3 +457,38 @@ class AuthPageTests(TestCase):
         response = self.client.post('/accounts/logout', {'csrfmiddlewaretoken': token})
         self.assertEqual(response.status_code, 302)
         self.assertContains(self.client.get('/'), 'Log in')
+
+
+class BilingualPageTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+
+        self.user = get_user_model().objects.create_user(username='bi', password='bipass123')
+        Product.objects.create(sku='BI1', stock=1, unit_price_minor=500)
+
+    def test_catalog_arabic_rtl_and_english_ltr(self):
+        ar = self.client.get('/?lang=ar')
+        self.assertContains(ar, 'dir="rtl"')
+        self.assertContains(ar, 'الكتالوج')
+        self.assertContains(ar, 'متوفر')
+        en = self.client.get('/?lang=en')
+        self.assertContains(en, 'dir="ltr"')
+        self.assertContains(en, 'Catalog')
+
+    def test_login_and_register_pages_arabic(self):
+        self.assertContains(self.client.get('/accounts/login?lang=ar'), 'تسجيل الدخول')
+        self.assertContains(self.client.get('/accounts/register?lang=ar'), 'إنشاء حساب')
+        self.assertContains(self.client.get('/accounts/login?lang=ar'), 'dir="rtl"')
+
+    def test_order_page_arabic_for_owner(self):
+        from .services import reserve_customer_order
+
+        order = reserve_customer_order(self.user, {'BI1': 1})
+        self.client.force_login(self.user)
+        response = self.client.get(f'/orders/{order.pk}?lang=ar')
+        self.assertContains(response, 'dir="rtl"')
+        self.assertContains(response, 'الطلب')
+
+    def test_default_language_is_english(self):
+        response = self.client.get('/')
+        self.assertContains(response, 'dir="ltr"')
