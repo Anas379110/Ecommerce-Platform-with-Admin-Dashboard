@@ -3,6 +3,11 @@
 <head><meta charset="utf-8"><title>Catalog</title></head>
 <body>
 <h1>Catalog</h1>
+{% if request.user.is_authenticated %}
+<form method="post" action="{% url 'logout-submit' %}">{% csrf_token %}<button type="submit">Log out {{ request.user.username }}</button></form>
+{% else %}
+<p><a href="{% url 'login-page' %}">Log in</a> · <a href="{% url 'register-page' %}">Register</a></p>
+{% endif %}
 {% if error %}<p role="alert">Order could not be placed. Check availability.</p>{% endif %}
 <form method="post" action="{% url 'place-order-page' %}">
   {% csrf_token %}
