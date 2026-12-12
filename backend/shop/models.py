@@ -9,9 +9,15 @@ class Product(models.Model):
 
 
 class Order(models.Model):
+    class Status(models.TextChoices):
+        UNPAID = 'unpaid'
+        PAID = 'paid'
+
     customer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, related_name="shop_orders")
     created_at = models.DateTimeField(auto_now_add=True)
     subtotal_minor = models.PositiveBigIntegerField(default=0)
+    status = models.CharField(max_length=8, choices=Status.choices, default=Status.UNPAID)
+    paid_at = models.DateTimeField(null=True, blank=True)
 
 
 class OrderLine(models.Model):
