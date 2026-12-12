@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 
 
@@ -8,6 +9,7 @@ class Product(models.Model):
 
 
 class Order(models.Model):
+    customer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, related_name="shop_orders")
     created_at = models.DateTimeField(auto_now_add=True)
     subtotal_minor = models.PositiveBigIntegerField(default=0)
 
