@@ -1,15 +1,14 @@
-<!doctype html>
-<html lang="{{ lang }}" dir="{{ dir }}">
-<head><meta charset="utf-8"><title>{{ t.order }} {{ order.pk }}</title></head>
-<body>
+{% extends "shop/base.html" %}{% load shop_extras %}
+{% block title %}{{ t.order }} {{ order.pk }}{% endblock %}
+{% block content %}
 <h1>{{ t.order }} {{ order.pk }}</h1>
-<p><a href="?lang=en">English</a> · <a href="?lang=ar">العربية</a></p>
-<p>{{ t.status }}: {{ order.status }}</p>
-<p>{{ t.subtotal }}: {{ order.subtotal_minor }} {{ t.minor_units }}</p>
-<ul>
-{% for line in order.lines.all %}
-  <li>{{ line.product.sku }} × {{ line.quantity }} — {{ line.unit_price_minor }}</li>
-{% endfor %}
-</ul>
-</body>
-</html>
+<div class="panel">
+  <p class="meta">{{ t.status }}: <strong>{{ order.status }}</strong></p>
+  <p class="price">{{ t.subtotal }}: {{ order.subtotal_minor|major_price }} $</p>
+  <ul>
+  {% for line in order.lines.all %}
+    <li>{{ line.product.sku }} × {{ line.quantity }} — {{ line.unit_price_minor|major_price }} $</li>
+  {% endfor %}
+  </ul>
+</div>
+{% endblock %}
