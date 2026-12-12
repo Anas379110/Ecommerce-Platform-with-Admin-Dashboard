@@ -1,7 +1,12 @@
 import os
 
 SECRET_KEY = os.environ['DJANGO_SECRET_KEY']
-INSTALLED_APPS = ['django.contrib.auth', 'django.contrib.contenttypes', 'backend.shop']
+INSTALLED_APPS = ['django.contrib.auth', 'django.contrib.contenttypes', 'django.contrib.sessions', 'backend.shop']
+MIDDLEWARE = [
+    'django.contrib.sessions.middleware.SessionMiddleware',
+    'django.middleware.csrf.CsrfViewMiddleware',
+    'django.contrib.auth.middleware.AuthenticationMiddleware',
+]
 DATABASES = {'default': {'ENGINE': 'django.db.backends.sqlite3', 'NAME': ':memory:'}}
 ROOT_URLCONF = 'backend.urls'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
