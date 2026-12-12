@@ -11,4 +11,4 @@ COPY backend ./backend
 RUN DJANGO_SECRET_KEY=build-check python -m django check --settings=backend.settings
 
 EXPOSE 8000
-CMD ["gunicorn", "backend.wsgi", "--bind", "0.0.0.0:8000", "--workers", "2"]
+CMD python -m django migrate --settings=backend.settings --noinput && gunicorn backend.wsgi --bind 0.0.0.0:${PORT:-8000} --workers 2
