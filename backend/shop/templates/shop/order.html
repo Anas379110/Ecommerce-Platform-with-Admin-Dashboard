@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Order {{ order.pk }}</title></head>
+<body>
+<h1>Order {{ order.pk }}</h1>
+<p>Status: {{ order.status }}</p>
+<p>Subtotal: {{ order.subtotal_minor }} minor units</p>
+<ul>
+{% for line in order.lines.all %}
+  <li>{{ line.product.sku }} × {{ line.quantity }} at {{ line.unit_price_minor }}</li>
+{% endfor %}
+</ul>
+</body>
+</html>
