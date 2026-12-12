@@ -11,7 +11,7 @@ class StockUnavailable(Exception):
 
 
 @transaction.atomic
-def reserve_order(quantities: Mapping[str, int]) -> Order:
+def reserve_order(quantities: Mapping[str, int], *, customer=None) -> Order:
     """Create an unpaid order and reserve stock; never accept prices from the client."""
     if not quantities or len(quantities) > 50 or any(
         not isinstance(sku, str) or not sku or len(sku) > 48
@@ -19,7 +19,7 @@ def reserve_order(quantities: Mapping[str, int]) -> Order:
         for sku, qty in quantities.items()
     ):
         raise ValueError('Invalid order quantities')
-    order = Order.objects.create()
+    order = Order.objects.create(customer=customer)
     subtotal = 0
     for sku, quantity in sorted(quantities.items()):
         affected = Product.objects.filter(sku=sku, stock__gte=quantity).update(stock=F('stock') - quantity)
@@ -44,3 +44,15 @@ def release_reservation(order_id: int) -> bool:
     for line in order.lines.select_related('product').order_by('product__sku'):
         Product.objects.filter(pk=line.product_id).update(stock=F('stock') + line.quantity)
     return True
+
+
+def reserve_customer_order(customer, quantities: Mapping[str, int]) -> Order:
+    if not getattr(customer, 'is_authenticated', False) or customer.pk is None:
+        raise PermissionError('Authentication required')
+    return reserve_order(quantities, customer=customer)
+
+
+def get_customer_order(customer, order_id: int) -> Order:
+    if not getattr(customer, 'is_authenticated', False) or customer.pk is None:
+        raise PermissionError('Authentication required')
+    return Order.objects.get(pk=order_id, customer_id=customer.pk)
