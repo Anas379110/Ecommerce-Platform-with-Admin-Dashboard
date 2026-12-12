@@ -127,3 +127,99 @@ class CustomerOrderOwnershipTests(TestCase):
         item.refresh_from_db()
         self.assertEqual(item.stock, 2)
         self.assertFalse(Order.objects.exists())
+
+
+class ReservationExpiryTests(TestCase):
+    def setUp(self):
+        self.item = Product.objects.create(sku='STALE', stock=5, unit_price_minor=450)
+
+    def test_stale_unpaid_released_but_fresh_kept(self):
+        from django.utils import timezone
+        from .services import release_stale_reservations
+
+        old = reserve_order({'STALE': 2})
+        fresh = reserve_order({'STALE': 1})
+        past = timezone.now() - timezone.timedelta(minutes=45)
+        Order.objects.filter(pk=old.pk).update(created_at=past)
+        released = release_stale_reservations(timezone.now() - timezone.timedelta(minutes=30))
+        self.assertEqual(released, 1)
+        self.item.refresh_from_db()
+        self.assertEqual(self.item.stock, 4)
+
+    def test_paid_order_never_released_by_sweep(self):
+        from django.utils import timezone
+        from .services import mark_order_paid, release_stale_reservations
+
+        order = reserve_order({'STALE': 2})
+        self.assertTrue(mark_order_paid(order.pk))
+        past = timezone.now() - timezone.timedelta(hours=2)
+        Order.objects.filter(pk=order.pk).update(created_at=past)
+        released = release_stale_reservations(timezone.now() - timezone.timedelta(minutes=30))
+        self.assertEqual(released, 0)
+        self.item.refresh_from_db()
+        self.assertEqual(self.item.stock, 3)
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.PAID)
+        self.assertIsNotNone(order.paid_at)
+
+    def test_paid_order_cannot_be_released_directly(self):
+        from .services import mark_order_paid
+
+        order = reserve_order({'STALE': 1})
+        mark_order_paid(order.pk)
+        with self.assertRaises(ValueError):
+            release_reservation(order.pk)
+        self.item.refresh_from_db()
+        self.assertEqual(self.item.stock, 4)
+
+    def test_released_reservation_cannot_be_paid(self):
+        from .services import mark_order_paid
+
+        order = reserve_order({'STALE': 1})
+        release_reservation(order.pk)
+        with self.assertRaises(ValueError):
+            mark_order_paid(order.pk)
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.UNPAID)
+
+    def test_mark_paid_twice_is_idempotent(self):
+        from .services import mark_order_paid
+
+        order = reserve_order({'STALE': 1})
+        self.assertTrue(mark_order_paid(order.pk))
+        self.assertFalse(mark_order_paid(order.pk))
+
+
+@skipUnless(connection.vendor == 'postgresql', 'requires isolated PostgreSQL')
+class PostgreSQLExpiryRaceTests(TransactionTestCase):
+    def test_concurrent_sweep_and_manual_release_restore_stock_once(self):
+        from django.utils import timezone
+        from .services import release_stale_reservations
+
+        product = Product.objects.create(sku='RACE', stock=2, unit_price_minor=700)
+        order = reserve_order({'RACE': 2})
+        past = timezone.now() - timezone.timedelta(hours=1)
+        Order.objects.filter(pk=order.pk).update(created_at=past)
+        cutoff = timezone.now() - timezone.timedelta(minutes=30)
+        barrier = Barrier(2)
+
+        def try_sweep():
+            try:
+                barrier.wait(timeout=5)
+                return release_stale_reservations(cutoff)
+            finally:
+                connections.close_all()
+
+        def try_manual():
+            try:
+                barrier.wait(timeout=5)
+                return int(release_reservation(order.pk))
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            sweep = executor.submit(try_sweep)
+            manual = executor.submit(try_manual)
+            self.assertEqual(sweep.result(timeout=10) + manual.result(timeout=10), 1)
+        product.refresh_from_db()
+        self.assertEqual(product.stock, 2)
