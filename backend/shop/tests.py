@@ -248,3 +248,72 @@ class CatalogEndpointTests(TestCase):
         self.assertEqual(response.status_code, 200)
         for item in response.json()['products']:
             self.assertEqual(set(item), {'sku', 'unit_price_minor', 'in_stock'})
+
+
+class OrderEndpointTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        from django.test import Client
+
+        self.user = get_user_model().objects.create_user(username='buyer', password='pw')
+        Product.objects.create(sku='P1', stock=3, unit_price_minor=800)
+        self.client = Client(enforce_csrf_checks=True)
+
+    def _csrf(self):
+        response = self.client.get('/api/auth/csrf')
+        return response.cookies['csrftoken'].value
+
+    def test_anonymous_cannot_place_order(self):
+        response = self.client.post('/api/orders', {'quantities': {'P1': 1}},
+                                    content_type='application/json')
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(Order.objects.exists())
+
+    def test_missing_csrf_token_is_rejected(self):
+        self.client.force_login(self.user)
+        response = self.client.post('/api/orders', {'quantities': {'P1': 1}},
+                                    content_type='application/json')
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(Order.objects.exists())
+
+    def test_authenticated_order_reserves_stock(self):
+        self.client.force_login(self.user)
+        token = self._csrf()
+        response = self.client.post('/api/orders', {'quantities': {'P1': 2}},
+                                    content_type='application/json',
+                                    HTTP_X_CSRFTOKEN=token)
+        self.assertEqual(response.status_code, 201)
+        body = response.json()
+        order = Order.objects.get(pk=body['order_id'])
+        self.assertEqual((order.customer_id, body['subtotal_minor']), (self.user.pk, 1600))
+        self.assertEqual(Product.objects.get(sku='P1').stock, 1)
+
+    def test_oversell_returns_409_and_invalid_input_400(self):
+        self.client.force_login(self.user)
+        token = self._csrf()
+        response = self.client.post('/api/orders', {'quantities': {'P1': 9}},
+                                    content_type='application/json',
+                                    HTTP_X_CSRFTOKEN=token)
+        self.assertEqual(response.status_code, 409)
+        for payload in ({'quantities': {'P1': 0}}, {'quantities': ['P1']}, 'not-json'):
+            with self.subTest(payload=payload):
+                response = self.client.post('/api/orders', payload,
+                                            content_type='application/json',
+                                            HTTP_X_CSRFTOKEN=token)
+                self.assertEqual(response.status_code, 400)
+        self.assertEqual(Product.objects.get(sku='P1').stock, 3)
+
+    def test_order_detail_owner_only(self):
+        from django.contrib.auth import get_user_model
+
+        from .services import reserve_customer_order
+
+        order = reserve_customer_order(self.user, {'P1': 1})
+        other = get_user_model().objects.create_user(username='intruder', password='pw')
+        self.assertEqual(self.client.get(f'/api/orders/{order.pk}').status_code, 403)
+        self.client.force_login(other)
+        self.assertEqual(self.client.get(f'/api/orders/{order.pk}').status_code, 404)
+        self.client.force_login(self.user)
+        response = self.client.get(f'/api/orders/{order.pk}')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['status'], 'unpaid')
