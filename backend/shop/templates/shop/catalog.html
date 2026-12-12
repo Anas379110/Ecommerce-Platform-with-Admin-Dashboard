@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Catalog</title></head>
+<body>
+<h1>Catalog</h1>
+{% if error %}<p role="alert">Order could not be placed. Check availability.</p>{% endif %}
+<form method="post" action="{% url 'place-order-page' %}">
+  {% csrf_token %}
+  {% for product in products %}
+  <label>
+    {{ product.sku }} — {{ product.unit_price_minor }} minor units — {% if product.stock > 0 %}in stock{% else %}out of stock{% endif %}
+    <input type="number" name="qty_{{ product.sku }}" min="0" max="99" value="0">
+  </label><br>
+  {% endfor %}
+  <button type="submit">Place order</button>
+</form>
+</body>
+</html>
