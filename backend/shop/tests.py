@@ -226,6 +226,9 @@ class PostgreSQLExpiryRaceTests(TransactionTestCase):
 
 
 class CatalogEndpointTests(TestCase):
+    def setUp(self):
+        Product.objects.all().delete()
+
     def test_lists_products_ordered_by_sku(self):
         Product.objects.create(sku='B2', stock=0, unit_price_minor=300)
         Product.objects.create(sku='A1', stock=4, unit_price_minor=150)
