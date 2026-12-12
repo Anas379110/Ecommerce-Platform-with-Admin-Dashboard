@@ -223,3 +223,28 @@ class PostgreSQLExpiryRaceTests(TransactionTestCase):
             self.assertEqual(sweep.result(timeout=10) + manual.result(timeout=10), 1)
         product.refresh_from_db()
         self.assertEqual(product.stock, 2)
+
+
+class CatalogEndpointTests(TestCase):
+    def test_lists_products_ordered_by_sku(self):
+        Product.objects.create(sku='B2', stock=0, unit_price_minor=300)
+        Product.objects.create(sku='A1', stock=4, unit_price_minor=150)
+        response = self.client.get('/api/products')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {'products': [
+            {'sku': 'A1', 'unit_price_minor': 150, 'in_stock': True},
+            {'sku': 'B2', 'unit_price_minor': 300, 'in_stock': False},
+        ]})
+
+    def test_write_methods_are_rejected(self):
+        for method in (self.client.post, self.client.put, self.client.patch, self.client.delete):
+            with self.subTest(method=method):
+                self.assertEqual(method('/api/products').status_code, 405)
+
+    def test_catalog_never_exposes_orders_or_stock_counts(self):
+        Product.objects.create(sku='A1', stock=7, unit_price_minor=150)
+        reserve_order({'A1': 2})
+        response = self.client.get('/api/products')
+        self.assertEqual(response.status_code, 200)
+        for item in response.json()['products']:
+            self.assertEqual(set(item), {'sku', 'unit_price_minor', 'in_stock'})
