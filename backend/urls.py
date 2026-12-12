@@ -1,9 +1,12 @@
 from django.urls import path
 
-from .shop.views import (csrf_token, login_view, logout_view, order_detail,
-                         place_order, product_list, register)
+from .shop.views import (catalog_page, csrf_token, login_view, logout_view, order_detail,
+                         order_page, place_order, place_order_page, product_list, register)
 
 urlpatterns = [
+    path('', catalog_page, name='catalog-page'),
+    path('orders', place_order_page, name='place-order-page'),
+    path('orders/<int:order_id>', order_page, name='order-page'),
     path('api/products', product_list, name='product-list'),
     path('api/auth/csrf', csrf_token, name='csrf-token'),
     path('api/auth/register', register, name='register'),
