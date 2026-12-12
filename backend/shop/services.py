@@ -2,6 +2,7 @@ from collections.abc import Mapping
 
 from django.db import transaction
 from django.db.models import F
+from django.utils import timezone
 
 from .models import Order, OrderLine, Product, ReservationRelease
 
@@ -38,6 +39,8 @@ def reserve_order(quantities: Mapping[str, int], *, customer=None) -> Order:
 def release_reservation(order_id: int) -> bool:
     """Restore an existing unpaid reservation once. This is not a public endpoint."""
     order = Order.objects.select_for_update().get(pk=order_id)
+    if order.status == Order.Status.PAID:
+        raise ValueError('Cannot release stock for a paid order')
     _, first = ReservationRelease.objects.get_or_create(order=order)
     if not first:
         return False
@@ -56,3 +59,33 @@ def get_customer_order(customer, order_id: int) -> Order:
     if not getattr(customer, 'is_authenticated', False) or customer.pk is None:
         raise PermissionError('Authentication required')
     return Order.objects.get(pk=order_id, customer_id=customer.pk)
+
+
+@transaction.atomic
+def mark_order_paid(order_id: int) -> bool:
+    """Payment-capture hook; released reservations can no longer be paid."""
+    order = Order.objects.select_for_update().get(pk=order_id)
+    if ReservationRelease.objects.filter(order=order).exists():
+        raise ValueError('Cannot pay for a released reservation')
+    if order.status == Order.Status.PAID:
+        return False
+    order.status = Order.Status.PAID
+    order.paid_at = timezone.now()
+    order.save(update_fields=['status', 'paid_at'])
+    return True
+
+
+def release_stale_reservations(cutoff) -> int:
+    """Release unpaid reservations created before cutoff exactly once; paid orders are untouched."""
+    released = 0
+    pending = Order.objects.filter(
+        status=Order.Status.UNPAID,
+        created_at__lt=cutoff,
+        reservationrelease__isnull=True,
+    ).values_list('pk', flat=True)
+    for order_id in list(pending):
+        try:
+            released += int(release_reservation(order_id))
+        except Order.DoesNotExist:
+            pass
+    return released
