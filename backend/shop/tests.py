@@ -100,3 +100,30 @@ class ReleaseReservationTests(TestCase):
             release_reservation(999)
         item.refresh_from_db()
         self.assertEqual(item.stock, 3)
+
+
+class CustomerOrderOwnershipTests(TestCase):
+    def test_owner_can_read_but_other_customer_cannot(self):
+        from django.contrib.auth import get_user_model
+        from .services import get_customer_order, reserve_customer_order
+
+        a = get_user_model().objects.create_user(username='owner')
+        b = get_user_model().objects.create_user(username='other')
+        Product.objects.create(sku='OWNED', stock=2, unit_price_minor=570)
+        order = reserve_customer_order(a, {'OWNED': 1})
+        self.assertEqual(get_customer_order(a, order.pk).customer_id, a.pk)
+        with self.assertRaises(Order.DoesNotExist):
+            get_customer_order(b, order.pk)
+
+    def test_anonymous_cannot_create_or_read_orders(self):
+        from django.contrib.auth.models import AnonymousUser
+        from .services import get_customer_order, reserve_customer_order
+
+        item = Product.objects.create(sku='PRIVATE', stock=2, unit_price_minor=570)
+        with self.assertRaises(PermissionError):
+            reserve_customer_order(AnonymousUser(), {'PRIVATE': 1})
+        with self.assertRaises(PermissionError):
+            get_customer_order(AnonymousUser(), 1)
+        item.refresh_from_db()
+        self.assertEqual(item.stock, 2)
+        self.assertFalse(Order.objects.exists())
