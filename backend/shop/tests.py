@@ -433,7 +433,7 @@ class AuthPageTests(TestCase):
                                     {'username': 'web-user', 'password': 'webpw1234',
                                      'csrfmiddlewaretoken': token})
         self.assertEqual(response.status_code, 302)
-        self.assertContains(self.client.get('/'), 'Log out web-user')
+        self.assertContains(self.client.get('/'), 'Log out (web-user)')
 
     def test_login_page_rejects_bad_password_then_accepts(self):
         from django.contrib.auth import get_user_model
@@ -449,7 +449,7 @@ class AuthPageTests(TestCase):
                                     {'username': 'ret', 'password': 'rightpw12',
                                      'csrfmiddlewaretoken': token})
         self.assertEqual(response.status_code, 302)
-        self.assertContains(self.client.get('/'), 'Log out ret')
+        self.assertContains(self.client.get('/'), 'Log out (ret)')
 
     def test_logout_page_returns_to_anonymous_catalog(self):
         from django.contrib.auth import get_user_model
@@ -495,3 +495,43 @@ class BilingualPageTests(TestCase):
     def test_default_language_is_english(self):
         response = self.client.get('/')
         self.assertContains(response, 'dir="ltr"')
+
+
+class PolishTests(TestCase):
+    def setUp(self):
+        Product.objects.all().delete()
+        Product.objects.create(sku='POL1', stock=3, unit_price_minor=18900)
+
+    def test_catalog_uses_major_price_and_cards(self):
+        response = self.client.get('/')
+        self.assertContains(response, '189.00')
+        self.assertContains(response, 'class="card"')
+        self.assertNotContains(response, 'minor units')
+
+    def test_major_price_filter(self):
+        from backend.shop.templatetags.shop_extras import major_price
+
+        self.assertEqual(major_price(18900), '189.00')
+        self.assertEqual(major_price(5), '0.05')
+        self.assertEqual(major_price(None), '')
+
+    def test_arabic_keeps_rtl_and_translation(self):
+        response = self.client.get('/?lang=ar')
+        self.assertContains(response, 'dir="rtl"')
+        self.assertContains(response, 'الكتالوج')
+        self.assertContains(response, 'متوفر')
+
+
+class OpenGraphTests(TestCase):
+    def test_og_image_served_as_png(self):
+        response = self.client.get('/og.png')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response['Content-Type'], 'image/png')
+        self.assertTrue(response.content.startswith(b'\x89PNG'))
+
+    def test_catalog_carries_absolute_og_tags(self):
+        response = self.client.get('/')
+        for needle in ('property="og:title"', 'property="og:description"',
+                       'property="og:image" content="http://testserver/og.png"',
+                       'summary_large_image'):
+            self.assertContains(response, needle)

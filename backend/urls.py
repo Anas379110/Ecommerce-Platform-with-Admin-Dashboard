@@ -1,11 +1,13 @@
 from django.urls import path
 
 from .shop.views import (catalog_page, csrf_token, login_page, login_submit, login_view,
-                         logout_submit, logout_view, order_detail, order_page, place_order,
-                         place_order_page, product_list, register, register_page, register_submit)
+                         logout_submit, logout_view, og_image, order_detail, order_page,
+                         place_order, place_order_page, product_list, register,
+                         register_page, register_submit)
 
 urlpatterns = [
     path('', catalog_page, name='catalog-page'),
+    path('og.png', og_image, name='og-image'),
     path('accounts/login', login_page, name='login-page'),
     path('accounts/login/submit', login_submit, name='login-submit'),
     path('accounts/register', register_page, name='register-page'),
