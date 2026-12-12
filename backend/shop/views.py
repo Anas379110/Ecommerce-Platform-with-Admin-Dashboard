@@ -140,3 +140,43 @@ def order_page(request, order_id: int):
     except Order.DoesNotExist:
         return JsonResponse({'detail': 'not found'}, status=404)
     return render(request, 'shop/order.html', {'order': order})
+
+
+@require_GET
+def login_page(request):
+    return render(request, 'shop/login.html')
+
+
+@require_POST
+def login_submit(request):
+    username = request.POST.get('username', '')
+    password = request.POST.get('password', '')
+    user = authenticate(request, username=username, password=password)
+    if user is None:
+        return render(request, 'shop/login.html', {'error': True}, status=403)
+    login(request, user)
+    return redirect('catalog-page')
+
+
+@require_GET
+def register_page(request):
+    return render(request, 'shop/register.html')
+
+
+@require_POST
+def register_submit(request):
+    username = request.POST.get('username', '')
+    password = request.POST.get('password', '')
+    users = get_user_model()
+    if not 1 <= len(username) <= 30 or len(password) < 8 or password == username:
+        return render(request, 'shop/register.html', {'error': 'weak'}, status=400)
+    if users.objects.filter(username=username).exists():
+        return render(request, 'shop/register.html', {'error': 'taken'}, status=409)
+    login(request, users.objects.create_user(username=username, password=password))
+    return redirect('catalog-page')
+
+
+@require_POST
+def logout_submit(request):
+    logout(request)
+    return redirect('catalog-page')
