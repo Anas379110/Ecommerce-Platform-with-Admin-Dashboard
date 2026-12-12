@@ -11,6 +11,34 @@ from .services import StockUnavailable, get_customer_order, reserve_customer_ord
 
 
 @require_GET
+def og_image(request):
+    """Branded social card for link previews; rendered from catalog data."""
+    from io import BytesIO
+
+    from PIL import Image, ImageDraw
+
+    img = Image.new('RGB', (1200, 630), '#0b6e4f')
+    draw = ImageDraw.Draw(img)
+    draw.rectangle([0, 470, 1200, 630], fill='#084c37')
+    draw.text((70, 90), 'Shop Foundation', fill='#ffffff', font_size=88)
+    draw.text((70, 210), 'Bilingual storefront with concurrency-safe ordering', fill='#d9f2e8', font_size=40)
+    x = 70
+    for product in Product.objects.order_by('sku')[:3]:
+        draw.rounded_rectangle([x, 300, x + 320, 440], radius=18, fill='#ffffff')
+        draw.text((x + 24, 322), product.sku, fill='#1a2332', font_size=30)
+        draw.text((x + 24, 372), f'{product.unit_price_minor / 100:.2f} $', fill='#0b6e4f', font_size=36)
+        x += 360
+    draw.text((70, 520), 'shop-foundation.onrender.com', fill='#d9f2e8', font_size=36)
+    buffer = BytesIO()
+    img.save(buffer, format='PNG')
+    from django.http import HttpResponse
+
+    response = HttpResponse(buffer.getvalue(), content_type='image/png')
+    response['Cache-Control'] = 'public, max-age=3600'
+    return response
+
+
+@require_GET
 def product_list(request):
     """Public read-only catalog; order placement stays behind authentication."""
     items = [
