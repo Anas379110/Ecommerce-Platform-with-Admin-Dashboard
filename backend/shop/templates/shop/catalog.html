@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="{{ lang }}" dir="{{ dir }}">
+<head><meta charset="utf-8"><title>{{ t.catalog }}</title></head>
+<body>
+<h1>{{ t.catalog }}</h1>
+<p><a href="?lang=en">English</a> · <a href="?lang=ar">العربية</a></p>
+{% if request.user.is_authenticated %}
+<form method="post" action="{% url 'logout-submit' %}">{% csrf_token %}<button type="submit">{{ t.log_out }} {{ request.user.username }}</button></form>
+{% else %}
+<p><a href="{% url 'login-page' %}">{{ t.log_in }}</a> · <a href="{% url 'register-page' %}">{{ t.register }}</a></p>
+{% endif %}
+{% if error %}<p role="alert">{{ t.order_failed }}</p>{% endif %}
+<form method="post" action="{% url 'place-order-page' %}">
+  {% csrf_token %}
+  {% for product in products %}
+  <label>
+    {{ product.sku }} — {{ product.unit_price_minor }} {{ t.minor_units }} — {% if product.stock > 0 %}{{ t.in_stock }}{% else %}{{ t.out_of_stock }}{% endif %}
+    <input type="number" name="qty_{{ product.sku }}" min="0" max="99" value="0">
+  </label><br>
+  {% endfor %}
+  <button type="submit">{{ t.place_order }}</button>
+</form>
+</body>
+</html>

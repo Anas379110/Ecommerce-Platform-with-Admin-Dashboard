@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="{{ lang }}" dir="{{ dir }}">
+<head><meta charset="utf-8"><title>{{ t.register }}</title></head>
+<body>
+<h1>{{ t.register }}</h1>
+<p><a href="?lang=en">English</a> · <a href="?lang=ar">العربية</a></p>
+{% if error == 'taken' %}<p role="alert">{{ t.username_taken }}</p>{% endif %}
+{% if error == 'weak' %}<p role="alert">{{ t.weak_password }}</p>{% endif %}
+<form method="post" action="{% url 'register-submit' %}">
+  {% csrf_token %}
+  <label>{{ t.username }} <input name="username" required maxlength="30"></label><br>
+  <label>{{ t.password }} <input type="password" name="password" required minlength="8"></label><br>
+  <button type="submit">{{ t.register }}</button>
+</form>
+<p>{{ t.have_account }} <a href="{% url 'login-page' %}">{{ t.log_in }}</a></p>
+</body>
+</html>
