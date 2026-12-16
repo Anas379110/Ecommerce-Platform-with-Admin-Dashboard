@@ -7,11 +7,13 @@
   <div class="grid">
   {% for product in products %}
     <div class="card">
+      <span class="name">{{ product.name }}</span>
       <span class="sku">{{ product.sku }}</span>
-      <span class="price">{{ product.unit_price_minor|major_price }} $</span>
+      {% if product.spec %}<span class="spec">{{ product.spec }}</span>{% endif %}
+      <span class="price">{{ product.price_major }} <span class="currency">{{ product.currency }}</span></span>
       <span class="stock{% if product.stock <= 0 %} out{% endif %}">{% if product.stock > 0 %}{{ t.in_stock }}{% else %}{{ t.out_of_stock }}{% endif %}</span>
       <span class="qty">
-        <input type="number" name="qty_{{ product.sku }}" min="0" max="99" value="0" aria-label="{{ product.sku }}">
+        <input type="number" name="qty_{{ product.sku }}" min="0" max="99" value="0" aria-label="{{ product.name }}">
       </span>
     </div>
   {% endfor %}

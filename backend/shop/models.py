@@ -6,6 +6,19 @@ class Product(models.Model):
     sku = models.CharField(max_length=48, unique=True)
     stock = models.PositiveIntegerField()
     unit_price_minor = models.PositiveIntegerField()
+    # Buyer-facing display fields; rows without them keep rendering the SKU, so
+    # existing catalog rows are unchanged until names are filled in.
+    name_en = models.CharField(max_length=120, blank=True, default='')
+    name_ar = models.CharField(max_length=120, blank=True, default='')
+    spec_en = models.CharField(max_length=240, blank=True, default='')
+    spec_ar = models.CharField(max_length=240, blank=True, default='')
+    currency = models.CharField(max_length=3, default='USD')
+
+    def display_name(self, lang: str) -> str:
+        return (self.name_ar if lang == 'ar' else self.name_en) or self.sku
+
+    def display_spec(self, lang: str) -> str:
+        return self.spec_ar if lang == 'ar' else self.spec_en
 
 
 class Order(models.Model):

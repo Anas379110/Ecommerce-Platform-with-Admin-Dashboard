@@ -3,9 +3,54 @@ from threading import Barrier
 from unittest import skipUnless
 
 from django.db import connection, connections
-from django.test import TestCase, TransactionTestCase
+from django.test import Client, TestCase, TransactionTestCase
 from .models import Order, Product
 from .services import StockUnavailable, release_reservation, reserve_order
+
+
+class CatalogDisplayTests(TestCase):
+    def setUp(self):
+        Product.objects.create(
+            sku='KB-104', stock=5, unit_price_minor=2500,
+            name_en='Wireless Keyboard', name_ar='لوحة مفاتيح لاسلكية',
+            spec_en='2.4 GHz, EN/AR layout', spec_ar='تردد 2.4 غيغاهرتز، تخطيط عربي وإنجليزي',
+        )
+        Product.objects.create(sku='MS-2', stock=0, unit_price_minor=900)
+
+    def test_english_catalog_shows_names_specs_and_explicit_currency(self):
+        body = self.client.get('/').content.decode()
+        self.assertIn('Wireless Keyboard', body)
+        self.assertIn('2.4 GHz, EN/AR layout', body)
+        self.assertIn('25.00', body)
+        self.assertIn('USD', body)
+        self.assertNotIn('$</span>', body)
+        self.assertIn('aria-label="Wireless Keyboard"', body)
+
+    def test_arabic_catalog_uses_arabic_name_and_spec(self):
+        response = self.client.get('/?lang=ar')
+        body = response.content.decode()
+        self.assertIn('لوحة مفاتيح لاسلكية', body)
+        self.assertIn('تردد 2.4 غيغاهرتز', body)
+        self.assertIn('dir="rtl"', body)
+
+    def test_rows_without_names_fall_back_to_sku(self):
+        body = self.client.get('/').content.decode()
+        self.assertIn('aria-label="MS-2"', body)
+        self.assertIn('9.00', body)
+
+    def test_api_shape_stays_minimal(self):
+        data = self.client.get('/api/products').json()['products']
+        for item in data:
+            self.assertEqual(set(item), {'sku', 'unit_price_minor', 'in_stock'})
+
+    def test_order_placement_still_uses_sku_keys(self):
+        client = Client()
+        client.post('/accounts/register/submit', {'username': 'buyer1', 'password': 'correct-horse-9'})
+        response = client.post('/orders', {'qty_KB-104': '2'})
+        self.assertEqual(response.status_code, 302)
+        order = Order.objects.get()
+        self.assertEqual(order.subtotal_minor, 5000)
+        self.assertEqual(Product.objects.get(sku='KB-104').stock, 3)
 
 
 class ReserveOrderTests(TestCase):

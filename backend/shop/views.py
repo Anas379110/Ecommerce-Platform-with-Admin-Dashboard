@@ -130,9 +130,24 @@ def order_detail(request, order_id: int):
     })
 
 
+def _catalog_products(lang: str):
+    return [
+        {
+            'sku': p.sku,
+            'name': p.display_name(lang),
+            'spec': p.display_spec(lang),
+            'price_major': f'{p.unit_price_minor / 100:.2f}',
+            'currency': p.currency,
+            'stock': p.stock,
+        }
+        for p in Product.objects.order_by('sku')
+    ]
+
+
 @require_GET
 def catalog_page(request):
-    context = {'products': Product.objects.order_by('sku'), **_i18n(request)}
+    lang = 'ar' if request.GET.get('lang') == 'ar' else 'en'
+    context = {'products': _catalog_products(lang), **_i18n(request)}
     return render(request, 'shop/catalog.html', context)
 
 
@@ -153,8 +168,9 @@ def place_order_page(request):
     try:
         order = reserve_customer_order(request.user, quantities)
     except (ValueError, StockUnavailable):
+        lang = 'ar' if request.GET.get('lang') == 'ar' else 'en'
         return render(request, 'shop/catalog.html', {
-            'products': Product.objects.order_by('sku'),
+            'products': _catalog_products(lang),
             'error': 'order_failed',
             **_i18n(request),
         }, status=409)
