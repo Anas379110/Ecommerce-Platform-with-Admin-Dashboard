@@ -22,7 +22,10 @@
   h1 { font-size:1.5rem; margin:0.2rem 0 1rem; }
   .grid { display:grid; gap:1rem; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); }
   .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:1rem 1.1rem; display:flex; flex-direction:column; gap:0.4rem; }
-  .card .sku { font-weight:600; }
+  .card .name { font-weight:700; font-size:1.05rem; }
+  .card .sku { font-size:0.8rem; color:var(--muted); letter-spacing:0.02em; }
+  .card .spec { font-size:0.9rem; color:var(--muted); }
+  .price .currency { font-size:0.75rem; font-weight:600; color:var(--muted); }
   .price { font-size:1.2rem; font-weight:700; color:var(--brand); }
   .stock { font-size:0.9rem; color:var(--muted); }
   .stock.out { color:#b23b3b; }
